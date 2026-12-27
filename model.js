@@ -62,7 +62,8 @@
       const dp = scaled[i].p - scaled[j].p, dc = scaled[i].c - scaled[j].c, den = dp - dc;
       if (!den) continue;
       const at = dp/den;
-      if (at > 1e-9 && at < 1-1e-9) crossings.push(at);
+      // include the endpoints: a flat price with one cheap-to-emit hour jumps at w=0
+      if (at >= 0 && at <= 1) crossings.push(at);
     }
     const eps = 1e-9;
     const unique = [];
@@ -78,11 +79,14 @@
         beforeCost:lo.reduce((s,x)=>s+x.kwh*x.price,0), afterCost:hi.reduce((s,x)=>s+x.kwh*x.price,0),
         beforeCarbon:lo.reduce((s,x)=>s+x.kwh*x.carbon,0), afterCarbon:hi.reduce((s,x)=>s+x.kwh*x.carbon,0)};
     }).filter(Boolean);
-    const below = flips.filter(f=>f.weight < w).pop() || null;
-    const above = flips.find(f=>f.weight > w) || null;
-    return {weight:w, flips, below, above,
-      low: below ? below.weight : 0,
-      high: above ? above.weight : 1,
+    // A crossing exactly at the current weight means the plan changes there: the stable
+    // interval collapses to that single weight instead of spanning the change.
+    const exact = flips.find(f=>Math.abs(f.weight-w) <= 1e-12) || null;
+    const below = flips.filter(f=>f.weight < w - 1e-12).pop() || null;
+    const above = flips.find(f=>f.weight > w + 1e-12) || null;
+    return {weight:w, flips, below, above, exact,
+      low: exact ? w : (below ? below.weight : 0),
+      high: exact ? w : (above ? above.weight : 1),
       hours: [...usedHours(current.optimized)].sort((a,b)=>a-b)};
   }
   const api={hours,modes,windows,limit,plan,sensitivity};

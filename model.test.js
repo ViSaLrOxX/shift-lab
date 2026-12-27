@@ -80,10 +80,14 @@ test('the sensitivity crossings are the only places the schedule can change',()=
         previous=now;
       }
     }
-    assert.equal(shape(Math.min(1,s.low+1e-6)),shape(s.weight));
-    assert.equal(shape(Math.max(0,s.high-1e-6)),shape(s.weight));
+    if (!s.exact) {
+      assert.equal(shape(Math.min(1,s.low+1e-6)),shape(s.weight));
+      assert.equal(shape(Math.max(0,s.high-1e-6)),shape(s.weight));
+    } else {
+      assert.equal(s.low,s.weight); assert.equal(s.high,s.weight);
+    }
     assert.ok(s.low<=s.weight && s.weight<=s.high);
-    for (const f of s.flips) { assert.ok(f.weight>0 && f.weight<1); assert.ok(f.kind==='hours'||f.kind==='split'); }
+    for (const f of s.flips) { assert.ok(f.weight>=0 && f.weight<=1); assert.ok(f.kind==='hours'||f.kind==='split'); }
   }
 });
 test('a numeric weight reproduces the matching goal and rejects nonsense',()=>{
@@ -101,4 +105,28 @@ test('a flat profile has no crossings and an empty demand has no flips',()=>{
   const flat=[{h:0,price:10,carbon:100},{h:1,price:10,carbon:100},{h:2,price:10,carbon:100}];
   assert.deepEqual(sensitivity({data:flat,demand:2}).flips,[]);
   assert.deepEqual(sensitivity({demand:0}).flips,[]);
+});
+test('a crossing at the current weight collapses the stable interval',()=>{
+  const {sensitivity}=require('./model.js');
+  const data=[{h:0,price:10,carbon:200},{h:1,price:20,carbon:100},{h:2,price:40,carbon:400},{h:3,price:40,carbon:400}];
+  const s=sensitivity({data,demand:1.5,weight:0.5});
+  assert.ok(s.flips.some(f=>Math.abs(f.weight-0.5)<1e-9),'the crossing at 0.5 is reported');
+  assert.ok(s.exact,'the current weight is a crossing');
+  close(s.low,0.5); close(s.high,0.5);
+  const q=sensitivity({data,demand:1.5,weight:0.2});
+  assert.equal(q.exact,null);
+  close(q.high,0.5); close(q.low,0);
+});
+test('a schedule that jumps at an endpoint is reported, not hidden',()=>{
+  const {sensitivity}=require('./model.js');
+  const data=Array.from({length:4},(_,h)=>({h,price:28,carbon:h===3?100:200}));
+  const zero=sensitivity({data,demand:1.5,weight:0});
+  assert.ok(zero.flips.some(f=>f.weight===0),'the jump at w=0 is reported');
+  const f=zero.flips.find(x=>x.weight===0);
+  assert.deepEqual(f.leaves,[0]); assert.deepEqual(f.joins,[3]);
+  assert.equal(zero.exact!==null,true,'a cost-only weight sits on the jump');
+  close(zero.low,0); close(zero.high,0);
+  const above=sensitivity({data,demand:1.5,weight:0.5});
+  assert.equal(above.flips.some(f=>f.weight===0),true);
+  close(above.low,0);
 });
