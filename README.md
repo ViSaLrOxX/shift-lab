@@ -6,6 +6,27 @@ A reproducible 24-hour model for deciding when to run flexible electricity loads
 
 The objective now has five cost/carbon weights, with cost first in each label. Weights apply after scaling by the separate profile peaks and the summary warns when a metric worsens versus the baseline. The model rejects demand above the available hourly capacity, and the original balanced case is unchanged.
 
+## Version 3: what would change the plan
+
+`plan()` now accepts a numeric `weight` between 0 and 1 as well as the five preset goals, and `sensitivity()` reports the exact objective weights at which the recommended schedule changes. The schedule is piecewise constant in that weight: it can only change where two hourly scores cross, so the crossings are computed in closed form (the score is linear in the weight) and each reported crossing is confirmed by evaluating the plan either side of it. No search or grid is involved.
+
+```
+node what-would-change.js 5 any
+Demand 5 kWh, window any
+Current (balanced) plan: 11:00 12:00 13:00 14:00
+Plan holds for carbon weights from 41.2% carbon / 58.8% cost to 100.0% carbon / 0.0% cost.
+  at 15.7% carbon / 84.3% cost: 01:00 leaves the plan, 05:00 joins it
+  at 28.8% carbon / 71.2% cost: 05:00 leaves the plan, 13:00 joins it
+  at 30.3% carbon / 69.7% cost: the split between hours changes, no hour enters or leaves
+  at 33.5% carbon / 66.5% cost: 02:00 leaves the plan, 12:00 joins it
+  at 40.4% carbon / 59.6% cost: 04:00 leaves the plan, 11:00 joins it
+  at 41.2% carbon / 58.8% cost: 03:00 leaves the plan, 14:00 joins it
+```
+
+For the evening window (16:00-23:00) the balanced plan holds from 42.3% to 60.3% carbon weighting: below 42.3% only the split between 16:00 and 17:00 changes, and above 60.3% 21:00 drops out in favour of 18:00. That is the direct answer to "what would change your recommendation", and it is a property of the model rather than a sampled approximation.
+
+The suite is now 10 tests, including a 2,000-point grid check that no schedule change happens away from a reported crossing, and that the reported interval really is stable at both ends.
+
 ## Decision and model
 
 The decision is how much flexible energy, in kWh, to assign to each hour of a day. The illustrative use case is a flexible load in shared student accommodation, such as a controllable charging or heating load. It does not represent any named supplier or appliance.

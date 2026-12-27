@@ -65,3 +65,40 @@ test('positive price scaling is invariant below one and zero profiles are finite
   assert.equal(p.after.pence,0); assert.equal(p.after.grams,0); assert.equal(p.after.score,0);
   close(plan({...options,data,demand:1.504}).after.energy,1.504);
 });
+test('the sensitivity crossings are the only places the schedule can change',()=>{
+  const {sensitivity}=require('./model.js');
+  for (const opts of [{},{window:'waking'},{window:'evening'},{demand:3},{demand:7.5}]) {
+    const s=sensitivity(opts);
+    const shape=w=>plan({...opts,weight:w}).optimized.filter(x=>x.kwh>0).map(x=>`${x.h}:${x.kwh.toFixed(9)}`).join(',');
+    // start one grid step in: a tie at exactly w=0 is broken by hour, so the first step
+    // can be a boundary effect rather than an interior crossing
+    let previous=shape(1/2000);
+    for (let i=2;i<=2000;i++) {
+      const w=i/2000, now=shape(w);
+      if (now!==previous) {
+        assert.ok(s.flips.some(f=>Math.abs(f.weight-w)<=1/2000+1e-9),`unreported change near ${w}`);
+        previous=now;
+      }
+    }
+    assert.equal(shape(Math.min(1,s.low+1e-6)),shape(s.weight));
+    assert.equal(shape(Math.max(0,s.high-1e-6)),shape(s.weight));
+    assert.ok(s.low<=s.weight && s.weight<=s.high);
+    for (const f of s.flips) { assert.ok(f.weight>0 && f.weight<1); assert.ok(f.kind==='hours'||f.kind==='split'); }
+  }
+});
+test('a numeric weight reproduces the matching goal and rejects nonsense',()=>{
+  const {sensitivity}=require('./model.js');
+  const shape=w=>plan({weight:w}).optimized.filter(x=>x.kwh>0).map(x=>x.h).join(',');
+  assert.equal(shape(0),plan({goal:'cost'}).optimized.filter(x=>x.kwh>0).map(x=>x.h).join(','));
+  assert.equal(shape(1),plan({goal:'carbon'}).optimized.filter(x=>x.kwh>0).map(x=>x.h).join(','));
+  assert.equal(shape(0.25),plan({goal:'mostlyCost'}).optimized.filter(x=>x.kwh>0).map(x=>x.h).join(','));
+  assert.throws(()=>plan({weight:1.4}),/between 0 and 1/);
+  assert.throws(()=>plan({weight:NaN}),/between 0 and 1/);
+  assert.equal(sensitivity({weight:0}).flips.filter(f=>f.weight<0).length,0);
+});
+test('a flat profile has no crossings and an empty demand has no flips',()=>{
+  const {sensitivity}=require('./model.js');
+  const flat=[{h:0,price:10,carbon:100},{h:1,price:10,carbon:100},{h:2,price:10,carbon:100}];
+  assert.deepEqual(sensitivity({data:flat,demand:2}).flips,[]);
+  assert.deepEqual(sensitivity({demand:0}).flips,[]);
+});
