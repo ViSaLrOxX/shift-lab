@@ -1,0 +1,8 @@
+case,demand_kwh,baseline_cost_p,model_cost_p,baseline_carbon_g,model_carbon_g
+All hours,5,188.5,112.5,1223.5,368
+Waking hours,5,188.5,112.5,1223.5,368
+Evening only,5,188.5,154,1223.5,998.5
+Lower load,3,124.5,64.5,678,205.5
+Higher load,7,235.5,162.5,1773.5,547
+Cost only,5,188.5,62,1223.5,1043.5
+Carbon only,5,188.5,112.5,1223.5,368
